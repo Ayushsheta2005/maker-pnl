@@ -78,6 +78,22 @@ def block(ts, seconds=300, start=36000):
     return (i64(ts) // SEC - start) // seconds
 
 
+def equity_by_block(f, grid, final_mid2, first=0, n=71):
+    """Change in cash + position * mid during each 5-minute block, before rebates. Sums exactly to total P&L."""
+    b = np.clip(block(f["ts"]), first, n - 1)
+    qty = i64(f["side"]) * i64(f["qty"])
+    traded = np.zeros(n, np.int64)
+    cash = np.zeros(n, np.int64)
+    np.add.at(traded, b, qty)
+    np.add.at(cash, b, -2 * qty * i64(f["price"]))
+    edge = grid[1800 + 300 * np.arange(n + 1), :2].sum(1)   # bid + ask at each boundary from 10:00
+    edge[n] = final_mid2
+    end = np.cumsum(traded)
+    out = cash + end * edge[1:] - (end - traded) * edge[:-1]
+    assert out.sum() == cash.sum() + end[-1] * final_mid2
+    return out
+
+
 def features(f, which="decision"):
     """Side-adjusted design matrix, same order as Model::score."""
     x = f[which].astype(float).copy()

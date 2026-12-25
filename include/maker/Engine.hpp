@@ -288,7 +288,7 @@ private:
                 if (s.pull_history.empty() || s.pull_history.back().second != want) s.pull_history.push_back({now_, want});
                 const std::uint64_t t = now_ - s.cfg.signal_delay;
                 while (s.pull_history.size() > 1 && s.pull_history[1].first <= t) s.pull_history.pop_front();
-                want = s.pull_history.front().first <= t ? s.pull_history.front().second : std::array<bool, 2>{false, false};
+                want = s.pull_history.front().first <= t ? s.pull_history.front().second : std::array<bool, 2>{true, true};  // no signal yet: stay out
             }
             s.pull[0] = want[0];
             s.pull[1] = want[1];

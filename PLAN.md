@@ -122,4 +122,7 @@ Exact cuts, fixed before the first run on real data:
 
 ## Changes after results were seen
 
-None yet.
+Before any real result (found on synthetic data):
+
+- P&L per 5-minute block is the actual change in `cash + position * mid` in that block. The first version gave each fill its own share of the inventory term up to 15:55; those shares are huge, cancel between buys and sells, and made the intervals meaningless. Totals are unchanged.
+- The placebo stays out during its first 30 seconds, instead of quoting with no signal.
