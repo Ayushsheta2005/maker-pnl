@@ -101,23 +101,25 @@ def who(R, path):
 
 def latency(R, path):
     from .report import LATENCIES, RULES, LAT_NAME
-    col = {"front": "#6a4ce2", "queue": "#257de0", "through": "#ec4647"}
-    nm = {"front": "always first in the queue", "queue": "real queue position", "through": "only when the level is used up"}
+    col = {"front": "#257de0", "postonly": "#f47230", "queue": "#00b894", "through": "#6a4ce2"}
+    nm = {"front": "always first in the queue", "postonly": "real queue, opposite orders miss us", "queue": "real queue position (base)", "through": "only when the level is used up"}
     gs = [g for g in R["curve"] if g != "all"]
     fig, axes = plt.subplots(1, len(gs), figsize=(11, 4.3))
     for ax, g in zip(np.atleast_1d(axes), gs):
         zero(ax)
         for j, r in enumerate(RULES):
-            items = [R["sim"][f"{r}_{l}"][g]["total"] for l in LATENCIES]
-            x = np.arange(6) + (j - 1) * 0.12
+            pick = [k for k, l in enumerate(LATENCIES) if r != "through" or l >= 100_000]   # fewer than 1.2M shares below that
+            items = [R["sim"][f"{r}_{LATENCIES[k]}"][g]["total"] for k in pick]
+            x = np.array(pick) + (j - 1.5) * 0.15
             ax.plot(x, [i["est"] for i in items], color=col[r], lw=2)
             points(ax, x, items, col[r], label=nm[r])
         ax.set_xticks(range(6), [LAT_NAME[l] for l in LATENCIES], fontsize=8.5)
         ax.set_title(NAME[g])
     axes = np.atleast_1d(axes)
     axes[0].set_ylabel("total P&L, cents per share")
-    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.99, 0.955), ncols=3)
-    finish(fig, "What speed and queue position are worth", "Simulated maker, rebate included, by latency. The three fill rules bracket the truth. Bars: 95% intervals.", path)
+    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=9, loc="upper left", bbox_to_anchor=(0.005, 0.9), ncols=4)
+    finish(fig, "The answer depends on the fill assumption as much as on speed",
+           "Simulated maker, rebate included, by delay. Bars: 95% intervals. The harshest rule is not drawn below 100 us, where it has too few fills.", path, top=0.82)
 
 
 def fed(R, path):

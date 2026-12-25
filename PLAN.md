@@ -126,3 +126,10 @@ Before any real result (found on synthetic data):
 
 - P&L per 5-minute block is the actual change in `cash + position * mid` in that block. The first version gave each fill its own share of the inventory term up to 15:55; those shares are huge, cancel between buys and sells, and made the intervals meaningless. Totals are unchanged.
 - The placebo stays out during its first 30 seconds, instead of quoting with no signal.
+
+After the first real run (hypotheses, cuts and main numbers unchanged):
+
+- The "just before the fill" score was using weights fitted on the earlier state, which made it look worse than acting early. It now has its own fit.
+- Added for description only: robustness versions of the main table, basis-point version of the simulated total, how the maker was filled, score weights.
+- Added a fourth fill rule, `postonly`: like `queue`, but an opposite order arriving at our price does not trade with us. 35% of base-case shares came from that one assumption. The hypotheses still use the original three rules.
+- H4 and H6 were stated for all names together in cents, which lets wide-spread names dominate the noise. Left as planned, not re-tested on a better scale.

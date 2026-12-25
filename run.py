@@ -3,6 +3,7 @@
 
     .venv/bin/python run.py quick              synthetic market, about a minute
     .venv/bin/python run.py full RAW_ITCH      the real day, every table and chart
+    .venv/bin/python run.py checks             after `full`: naive Python book on every tape, hftbacktest on 8
 
 Options: --skip-extract (tapes already exist), --jobs N
 """
@@ -12,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 LATENCIES = [0, 1_000, 10_000, 100_000, 1_000_000, 10_000_000]
-RULES = ["front", "queue", "through"]
+RULES = ["front", "queue", "through", "postonly"]
 BASE = "queue_100000"
 OPEN, SPLIT, CLOSE = 36000, 46800, 57300   # 10:00, 13:00, 15:55
 HEAD = "name,rule,latency_ns,from_s,to_s,max_position,size,model,signal_delay_ns,log\n"
@@ -30,7 +31,7 @@ def write_instances(out):
                 f.write(f"{r}_{l},{r},{l},{OPEN},{CLOSE},500,100,0,0,{int(f'{r}_{l}' == BASE)}\n")
     with open(out / "policy.csv", "w") as f:
         f.write(HEAD)
-        for r, l in [("queue", 100_000), ("queue", 10_000), ("queue", 1_000_000), ("front", 100_000), ("through", 100_000)]:
+        for r, l in [("queue", 100_000), ("queue", 10_000), ("queue", 1_000_000), ("front", 100_000), ("through", 100_000), ("postonly", 100_000)]:
             for name, model, delay in [("always", 0, 0), ("signal", 1, 0), ("placebo", 1, 30 * 10**9)]:
                 f.write(f"{name}_{r}_{l},{r},{l},{SPLIT},{CLOSE},500,100,{model},{delay},0\n")
 
@@ -44,13 +45,37 @@ def engine(out, run, instances, jobs, *extra):
                                    out / instances, "--symbol", s, *extra), syms))
 
 
+def book_check(sym):
+    from analysis import naive
+    from analysis.data import execs
+    seen, bad = naive.compare(ROOT / f"out/full/tapes/{sym}.itch", execs(ROOT / "out/full", sym))
+    return {"symbol": sym, "executions": seen, "mismatches": len(bad)}
+
+
+def checks(jobs):
+    import json
+    from concurrent.futures import ProcessPoolExecutor
+    out, res = ROOT / "out/full", ROOT / "results/full"
+    syms = [r["symbol"] for r in csv.DictReader(open(out / "symbols.csv"))]
+    with ProcessPoolExecutor(jobs) as pool:
+        rows = list(pool.map(book_check, syms))
+    json.dump(rows, open(res / "book_check.json", "w"), indent=1)
+    print(f"naive book: {sum(r['executions'] for r in rows):,} executions, {sum(r['mismatches'] for r in rows)} mismatches, {len(rows)} symbols")
+    sh(sys.executable, "-m", "analysis.crosscheck", out, *CROSSCHECK)
+
+
+CROSSCHECK = ["INTC", "CSCO", "CMCSA", "EBAY", "QCOM", "AMGN", "TXN", "AVGO"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["quick", "full"])
+    ap.add_argument("mode", choices=["quick", "full", "checks"])
     ap.add_argument("raw", nargs="?")
     ap.add_argument("--skip-extract", action="store_true")
     ap.add_argument("--jobs", type=int, default=5)
     a = ap.parse_args()
+    if a.mode == "checks":
+        return checks(a.jobs)
     out = ROOT / "out" / ("full" if a.mode == "full" else "synth")
     results = ROOT / "results" / ("full" if a.mode == "full" else "synthetic")
     out.mkdir(parents=True, exist_ok=True)
@@ -79,6 +104,7 @@ def main():
     from analysis import predict, report
     step("fit the toxicity score on 10:00-13:00")
     predict.train(out)
+    predict.train(out, "before", "weights_before.csv")   # upper bound: state just before the fill
     step("rerun the afternoon with the score inside the simulator")
     engine(out, "policy", "policy.csv", a.jobs, "--no-execs", "--weights", out / "weights.csv")
     step("tables and charts")

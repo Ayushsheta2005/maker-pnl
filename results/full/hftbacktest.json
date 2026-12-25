@@ -1,0 +1,170 @@
+[
+ {
+  "symbol": "INTC",
+  "orders": 11074,
+  "ours": 4414,
+  "theirs": 4323,
+  "both": 4323,
+  "same_ns": 4317,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 16,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 75
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 1,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 5
+  }
+ },
+ {
+  "symbol": "CSCO",
+  "orders": 6989,
+  "ours": 2637,
+  "theirs": 2583,
+  "both": 2583,
+  "same_ns": 2579,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 6,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 48
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 1,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 3
+  }
+ },
+ {
+  "symbol": "CMCSA",
+  "orders": 6671,
+  "ours": 2597,
+  "theirs": 2507,
+  "both": 2507,
+  "same_ns": 2505,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 7,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 83
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 0,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 2
+  }
+ },
+ {
+  "symbol": "EBAY",
+  "orders": 14105,
+  "ours": 3765,
+  "theirs": 3546,
+  "both": 3546,
+  "same_ns": 3533,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 15,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 204
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 1,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 12
+  }
+ },
+ {
+  "symbol": "QCOM",
+  "orders": 16503,
+  "ours": 4841,
+  "theirs": 4661,
+  "both": 4661,
+  "same_ns": 4646,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 13,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 167
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 0,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 15
+  }
+ },
+ {
+  "symbol": "AMGN",
+  "orders": 33298,
+  "ours": 2109,
+  "theirs": 1696,
+  "both": 1696,
+  "same_ns": 1670,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 221,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 192
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 14,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 12
+  }
+ },
+ {
+  "symbol": "TXN",
+  "orders": 47298,
+  "ours": 4097,
+  "theirs": 3969,
+  "both": 3969,
+  "same_ns": 3954,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 50,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 78
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 4,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 11
+  }
+ },
+ {
+  "symbol": "AVGO",
+  "orders": 32437,
+  "ours": 1317,
+  "theirs": 954,
+  "both": 954,
+  "same_ns": 945,
+  "only_theirs": 0,
+  "only_ours": {
+   "traded_behind_us": 0,
+   "traded_through_us": 231,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 132
+  },
+  "different_time": {
+   "traded_behind_us": 0,
+   "traded_through_us": 3,
+   "opposite_order_at_our_price": 0,
+   "hidden_trade": 6
+  }
+ }
+]

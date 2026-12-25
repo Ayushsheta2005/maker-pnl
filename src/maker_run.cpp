@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
     for (const auto& r : read_csv(inst_file)) {
         InstanceConfig c;
         c.name = r.at(0);
-        c.rule = r.at(1) == "front" ? FillRule::Front : r.at(1) == "through" ? FillRule::Through : FillRule::Queue;
+        c.rule = r.at(1) == "front" ? FillRule::Front : r.at(1) == "through" ? FillRule::Through : r.at(1) == "postonly" ? FillRule::PostOnly : FillRule::Queue;
         c.latency = std::stoull(r.at(2));
         c.from = std::stoull(r.at(3)) * kSec;
         c.to = std::stoull(r.at(4)) * kSec;

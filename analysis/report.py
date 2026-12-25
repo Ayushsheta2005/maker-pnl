@@ -9,10 +9,13 @@ from .stats import BLOCKS, difference, draws, holm, ratio, summarise, table
 
 OPEN, SPLIT, CLOSE = 36000 * SEC, 46800 * SEC, 57300 * SEC
 BASE = "queue_100000"
-RULES, LATENCIES = ["front", "queue", "through"], [0, 10**3, 10**4, 10**5, 10**6, 10**7]
+RULES, LATENCIES = ["front", "postonly", "queue", "through"], [0, 10**3, 10**4, 10**5, 10**6, 10**7]
 LAT_NAME = {0: "0", 10**3: "1 us", 10**4: "10 us", 10**5: "100 us", 10**6: "1 ms", 10**7: "10 ms"}
 H_NAME = ["0", "10 us", "100 us", "1 ms", "10 ms", "100 ms", "1 s", "10 s", "1 min", "5 min"]
 HI_REBATE = 58  # $0.0029
+
+
+H_RULES = ["front", "queue", "through"]       # the three rules fixed in PLAN.md
 
 
 class Cells:
@@ -98,8 +101,9 @@ def build(out, results, synthetic=False):
     hidden = defaultdict(lambda: np.zeros(3))
     quoted, checks = {}, dict(instances=0, exact=0)
     B, P = Cells(syms), Cells(syms)
-    parts = np.zeros((len(syms), 18, 5))          # spread, adverse, inventory, rebate, shares
+    parts = np.zeros((len(syms), 24, 5))          # spread, adverse, inventory, rebate, shares
     names = None
+    why = np.zeros((len(syms), 4, 3))             # fill reason -> shares, spread, edge at 1 s
 
     for si, s in enumerate(syms):
         g = info[si]["group"]
@@ -125,6 +129,13 @@ def build(out, results, synthetic=False):
             A.add(("mo", h), s, markout(d, h)[ok], q[ok], b[ok])
             A.add(("micro", h), s, micro_markout(d, h)[ok], q[ok], b[ok])
         A.add("mo_bp", s, m1 * bp, q, b)
+        for key, m in (("until 13:00", b < 36), ("after 13:00", b >= 36), ("without 14:00-15:00", (b < 48) | (b >= 60)),
+                       ("incoming orders weighted equally", None)):
+            if m is None:
+                per = 1 / d["parent_shares"]
+                A.add(("rob", key), s, m1, q * per, b)
+            else:
+                A.add(("rob", key), s, m1[m], q[m], b[m])
         c = cuts(d)
         for name, bins in CUT_NAMES.items():
             for k in range(len(bins)):
@@ -176,6 +187,10 @@ def build(out, results, synthetic=False):
                 num, den = B.c[key, r["name"]]
                 num[si] += v
                 den[si] += by(q)
+            if r["name"] == BASE:
+                for k in range(4):
+                    m = x["reason"] == k
+                    why[si, k] = [q[m].sum(), sp[m].sum(), (sp + ad)[m].sum()]
             for h in (5, 6, 7):
                 B.add(("mo", h, r["name"]), s, markout(x, h) + REBATE, q, bb)
 
@@ -213,6 +228,17 @@ def build(out, results, synthetic=False):
             "adverse": diff(A, ("mo", H1S), "spread", g),
             "spread_bp": ratio(*A.get("spread_bp", g, groups))["est"], "markout_bp": ratio(*A.get("mo_bp", g, groups)),
             "hidden": cents(A, "hidden_net", g)}
+    is_etf = {"QQQ", "TQQQ", "SQQQ", "TVIX"}
+    rows = {g: [A.i[s] for s in (groups[g] if g != "all" else syms)] for g in scopes}
+    per_sym = A.c["mo", H1S][0].sum(1) / np.maximum(A.c["mo", H1S][1].sum(1), 1) * CENT
+    R["robust"] = {k: {g: cents(A, ("rob", k), g) for g in scopes} for k in
+                   ("until 13:00", "after 13:00", "without 14:00-15:00", "incoming orders weighted equally")}
+    R["robust"]["without the 4 funds"] = {}
+    for g in scopes:
+        keep = [i for i in rows[g] if syms[i] not in is_etf]
+        z = ratio(A.c["mo", H1S][0][keep], A.c["mo", H1S][1][keep])
+        R["robust"]["without the 4 funds"][g] = {k: v * CENT if k != "p" else v for k, v in z.items()}
+    R["losing_symbols"] = {g: [int((per_sym[rows[g]] < 0).sum()), int((per_sym[rows[g]] + REBATE * CENT < 0).sum()), len(rows[g])] for g in scopes}
     R["curve"] = {g: [cents(A, ("mo", h), g) for h in range(len(HORIZONS))] for g in scopes}
     R["curve_micro"] = {g: [cents(A, ("micro", h), g) for h in range(len(HORIZONS))] for g in scopes}
     R["cuts"] = {n: {g: [{"spread": cents(A, (n, k, "spread"), g)["est"], **cents(A, (n, k, H1S), g),
@@ -248,13 +274,21 @@ def build(out, results, synthetic=False):
             rec[g]["breakeven_rebate_cents"] = REBATE * CENT - rec[g]["total"]["est"]
             rec[g]["total_high_rebate"] = rec[g]["total"]["est"] + (HI_REBATE - REBATE) * CENT
         R["sim"][n] = rec
+    R["reasons"] = {n: dict(shares=float(why[:, k, 0].sum()), spread_usd=float(why[:, k, 1].sum() * UNIT), markout_usd=float(why[:, k, 2].sum() * UNIT))
+                    for k, n in enumerate(["traded in queue order", "traded through our price", "opposite order arrived at our price", "hidden trade"])}
+    price = np.array([fills_price(out, s) for s in syms])
+    R["base_bp"] = {}
+    for g in scopes:
+        num, den = B.c["total", BASE]
+        R["base_bp"][g] = ratio(num[rows[g]] / price[rows[g]][:, None] * 1e4, den[rows[g]])
     R["per_symbol"] = {s: {"group": info[k]["group"], "usd_total": float(parts[k, names.index(BASE), :4].sum() * UNIT),
                            "shares": float(parts[k, names.index(BASE), 4]),
                            "real_spread": float(A.c["spread"][0][k].sum() / max(A.c["spread"][1][k].sum(), 1) * CENT),
                            "real_markout": float(A.c["mo", H1S][0][k].sum() / max(A.c["mo", H1S][1][k].sum(), 1) * CENT)} for k, s in enumerate(syms)}
 
     # ------------------------------------------------- prediction
-    w = predict.weights(out)
+    W = {"decision": predict.weights(out), "before": predict.weights(out, "weights_before.csv")}
+    w = W["decision"]
     parts_auc, C = {}, Cells(syms)
     for s in syms:
         f = predict.base_fills(out, s)
@@ -263,7 +297,7 @@ def build(out, results, synthetic=False):
             continue
         net = predict.net_edge(f)
         for which in ("decision", "before"):
-            sc = predict.score(f, w[s], which)
+            sc = predict.score(f, W[which][s], which)
             bad = net < 0
             if bad.all() or not bad.any():
                 continue
@@ -277,6 +311,8 @@ def build(out, results, synthetic=False):
                     C.add(("quintile", k), s, net[qs == k], i64(f["qty"])[qs == k], bb[qs == k])
                 for k, m in ((0, sc < 0), (1, sc >= 0)):
                     C.add(("sign", k), s, net[m], i64(f["qty"])[m], bb[m])
+    R["beta"] = {g: {r[0]: float(r[1]) for r in (l.strip().split(",") for l in open(out / f"beta_{g}.csv").readlines()[1:])}
+                 if (out / f"beta_{g}.csv").exists() else {} for g in groups}
     R["auc"] = {}
     for which in ("decision", "before"):
         for g in scopes:
@@ -291,7 +327,7 @@ def build(out, results, synthetic=False):
     R["policy"] = {}
     afternoon = slice(36, BLOCKS)
     usd = lambda n, g: P.get(("total", n), g, groups)[0][:, afternoon] * UNIT
-    for rl in ["queue_100000", "queue_10000", "queue_1000000", "front_100000", "through_100000"]:
+    for rl in ["queue_100000", "queue_10000", "queue_1000000", "front_100000", "through_100000", "postonly_100000"]:
         R["policy"][rl] = {}
         for g in scopes:
             z = {}
@@ -316,12 +352,12 @@ def build(out, results, synthetic=False):
     H.append(("H4", "Little queue behind minus a lot behind", "c/share", diff(A, ("queue", 0, H1S), ("queue", 2, H1S)), rob(lambda h: diff(A, ("queue", 0, h), ("queue", 2, h)))))
     H.append(("H5", "Our side thin minus thick", "c/share", diff(A, ("own", 0, H1S), ("own", 2, H1S)), rob(lambda h: diff(A, ("own", 0, h), ("own", 2, h)))))
     H.append(("H6", "Incoming over 500 shares minus 100 or fewer", "c/share", diff(A, ("big", H1S), ("small", H1S)), rob(lambda h: diff(A, ("big", h), ("small", h)))))
-    H.append(("H7", "Simulated maker, base case, total P&L", "c/share", cents(B, ("total", BASE)), [R["sim"][f"{r}_100000"]["all"]["total"]["est"] for r in RULES]))
+    H.append(("H7", "Simulated maker, base case, total P&L", "c/share", cents(B, ("total", BASE)), [R["sim"][f"{r}_100000"]["all"]["total"]["est"] for r in H_RULES]))
     H.append(("H8", "10 ms minus 0 latency, total P&L", "c/share", diff(B, ("total", "queue_10000000"), ("total", "queue_0")),
-              [diff(B, ("total", f"{r}_10000000"), ("total", f"{r}_0"))["est"] for r in RULES]))
+              [diff(B, ("total", f"{r}_10000000"), ("total", f"{r}_0"))["est"] for r in H_RULES]))
     H.append(("H9", "Score ranks bad fills out of sample (AUC - 0.5)", "", R["auc"]["decision"]["all"], []))
-    H.append(("H10", "Pulling on the score minus always quoting", "$/symbol", pol["signal_minus_always"], [R["policy"][f"{r}_100000"]["all"]["signal_minus_always"]["est"] for r in RULES]))
-    H.append(("H11", "Pulling on the score minus placebo", "$/symbol", pol["signal_minus_placebo"], [R["policy"][f"{r}_100000"]["all"]["signal_minus_placebo"]["est"] for r in RULES]))
+    H.append(("H10", "Pulling on the score minus always quoting", "$/symbol", pol["signal_minus_always"], [R["policy"][f"{r}_100000"]["all"]["signal_minus_always"]["est"] for r in H_RULES]))
+    H.append(("H11", "Pulling on the score minus placebo", "$/symbol", pol["signal_minus_placebo"], [R["policy"][f"{r}_100000"]["all"]["signal_minus_placebo"]["est"] for r in H_RULES]))
     adj = holm([h[3]["p"] for h in H])
     R["hypotheses"] = [dict(id=i, what=wh, unit=u, **{k: v for k, v in x.items()}, p_holm=float(p), robust=r) for (i, wh, u, x, r), p in zip(H, adj)]
 
@@ -330,6 +366,12 @@ def build(out, results, synthetic=False):
     charts.build(R, results)
     print(f"  accounting exact in {checks['exact']} of {checks['instances']} runs")
     assert checks["exact"] == checks["instances"]
+
+
+def fills_price(out, sym):
+    """Average mid of the day in money units per share."""
+    g = grid(out, sym)[1800:23100, :2].sum(1)
+    return float(g[g > 0].mean())
 
 
 def ratio_total(num):
@@ -367,6 +409,10 @@ def write_tables(R, path, groups):
     add("## 4. Markout before rebate at 1 s, by what the fill looked like\n")
     for n, bins in CUT_NAMES.items():
         tab([n] + scopes, [[bins[k]] + [iv(R["cuts"][n][g][k]) for g in scopes] for k in range(len(bins))])
+    add("## Robustness of section 1 (markout before rebate at 1 s)\n")
+    tab(["Version"] + scopes, [["base"] + [iv(R["split"][g]["markout"]) for g in scopes]] + [[k] + [iv(v[g]) for g in scopes] for k, v in R["robust"].items()])
+    tab(["Symbols that lose at 1 s"] + scopes, [["before rebate"] + [f"{R['losing_symbols'][g][0]} of {R['losing_symbols'][g][2]}" for g in scopes],
+                                                 ["after $0.0020 rebate"] + [f"{R['losing_symbols'][g][1]} of {R['losing_symbols'][g][2]}" for g in scopes]])
     add("## 5. Hidden and displayed volume\n")
     tab(["Group", "Kind", "Shares", "Spread earned $", "Markout 1 s $"],
         [[g, k, f"{x['shares']:,.0f}", f"{x['spread_usd']:,.0f}", f"{x['markout_usd']:,.0f}"] for g, v in R["volume"].items() for k, x in v.items()])
@@ -381,10 +427,14 @@ def write_tables(R, path, groups):
     b = R["sim"][BASE]
     tab(["Group", "Spread", "Adverse selection", "Inventory", "Rebate", "Total", "Break-even rebate", "Edge at 1 s with rebate"],
         [[g] + [iv(b[g][k]) for k in ("spread", "adverse", "inventory")] + [f"{REBATE * CENT:+.3f}", iv(b[g]["total"]), f"{b[g]['breakeven_rebate_cents']:.3f}", iv(b[g]["edge_1s"])] for g in scopes])
+    add("Base case total in basis points of price: " + "; ".join(f"{g} {iv(x, 2)}" for g, x in R["base_bp"].items()) + "\n")
+    tab(["How the base-case maker was filled", "Shares", "Spread $", "Left at 1 s before rebate $"],
+        [[k, f"{x['shares']:,.0f}", f"{x['spread_usd']:,.0f}", f"{x['markout_usd']:,.0f}"] for k, x in R["reasons"].items()])
     add("## 7. Can bad fills be seen coming? Trained 10:00-13:00, tested 13:00-15:55\n")
     tab(["Group", "AUC, acting 100 us early", "95% interval", "AUC, just before the fill (too late to act)"],
         [[g, f"{x['auc']:.3f}", f"[{x['lo'] + .5:.3f}, {x['hi'] + .5:.3f}]", f"{R['auc']['before'][g]['auc']:.3f}"] for g, x in R["auc"]["decision"].items()])
     tab(["Score fifth (1 = worst)"] + scopes, [[k + 1] + [iv(R["quintiles"][g][k]) for g in scopes] for k in range(5)])
+    tab(["Weight per standard deviation (half-spreads)"] + list(groups), [[n] + [f"{R['beta'][g].get(n, 0):+.3f}" for g in groups] for n in ["intercept"] + FEATURE_NAMES])
     add("Pulling a quote when the score is below zero, afternoon P&L in dollars per symbol:\n")
     for rl, v in R["policy"].items():
         tab([rl, "Always quote", "Pull on score", "Placebo", "Score - always", "Score - placebo", "Time pulled", "Shares kept"],

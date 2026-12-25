@@ -97,7 +97,7 @@ static void test_latency_race() {
     w.add(1, T0, 3, 'B', 100, "X", 99900);
     w.del(1, T0 + kMs, 1);                           // everyone else leaves 10.00
     w.add(1, T0 + kMs + 50 * kUs, 6, 'S', 400, "X", 100000);  // a seller arrives at 10.00
-    auto e = run(w, {cfg(FillRule::Queue, 10 * kUs), cfg(FillRule::Queue, 100 * kUs), cfg(FillRule::Front, 100 * kUs)});
+    auto e = run(w, {cfg(FillRule::Queue, 10 * kUs), cfg(FillRule::Queue, 100 * kUs), cfg(FillRule::Front, 100 * kUs), cfg(FillRule::PostOnly, 100 * kUs)});
     EQ(e.fills.size(), 1u);
     EQ(e.fills[0].inst, 1u);
     EQ(e.fills[0].reason, std::uint32_t(kLockFill));
@@ -142,6 +142,60 @@ static void test_hidden_and_post_only() {
     auto g = run(v, {cfg(FillRule::Queue, kUs)});
     CHECK(g.inst[0].rejected >= 1);
     EQ(g.fills.size(), 0u);
+}
+
+// A cancel that lands in the same nanosecond as the seller is too late.
+static void test_ties_go_to_the_market() {
+    for (std::uint64_t early : {std::uint64_t(0), std::uint64_t(1)}) {
+        Writer w;
+        open_book(w);
+        w.add(1, T0, 3, 'B', 100, "X", 99900);
+        w.del(1, T0 + kMs, 1);                                       // we send a new price now
+        w.add(1, T0 + kMs + 10 * kUs + early, 6, 'S', 400, "X", 100000);
+        auto e = run(w, {cfg(FillRule::Queue, 10 * kUs)});
+        EQ(e.fills.size(), early ? 0u : 1u);
+    }
+}
+
+// Cancels behind us leave our place unchanged: a hidden trade at our price
+// still belongs to the displayed shares ahead.
+static void test_cancel_behind_keeps_our_place() {
+    Writer w;
+    open_book(w);
+    w.add(1, T0, 3, 'B', 100, "X", 99900);
+    w.add(1, T0 + 1000, 4, 'B', 500, "X", 100000);
+    w.del(1, T0 + 2000, 4);
+    w.trade(1, T0 + 3000, 'B', 40, "X", 100000, 1);
+    w.del(1, T0 + 4000, 1);                                          // now nobody is ahead
+    w.trade(1, T0 + 4000, 'B', 40, "X", 100000, 2);
+    auto e = run(w, {cfg(FillRule::Queue, 0)});
+    EQ(e.fills.size(), 1u);
+    EQ(e.fills[0].ts, T0 + 4000);
+}
+
+// A rejected post-only order must not stay in the market.
+static void test_rejected_order_never_fills() {
+    Writer w;
+    open_book(w);
+    w.add(1, T0, 3, 'B', 100, "X", 99900);                           // we send 10.00
+    w.del(1, T0 + 10, 1);
+    w.add(1, T0 + 20, 4, 'S', 100, "X", 100000);                     // the ask is 10.00 when it arrives
+    w.add(1, T0 + kUs + 5, 5, 'S', 100, "X", 100000);
+    auto e = run(w, {cfg(FillRule::Queue, kUs)});
+    EQ(e.fills.size(), 0u);
+}
+
+// The mid used for a markout is the one at that time, not a later one.
+static void test_markout_time() {
+    Writer w;
+    open_book(w);
+    w.executed(1, T0, 1, 10, 1);
+    w.add(1, T0 + kSec, 7, 'B', 100, "X", 100100);                   // exactly one second later: counts
+    w.del(1, T0 + kSec + 1, 7);                                      // 1 ns after: does not
+    auto e = run(w, {});
+    EQ(e.execs[0].mid2[5], 200200u);
+    EQ(e.execs[0].mid2[6], 200300u);
+    EQ(e.execs[0].mid2[7], 200200u);
 }
 
 // Random order flow: both P&L routes and the four-part split agree to the unit.
@@ -190,7 +244,7 @@ static void test_accounting_random() {
         Writer w;
         random_tape(w, seed, 4000);
         std::vector<InstanceConfig> c;
-        for (auto r : {FillRule::Front, FillRule::Queue, FillRule::Through})
+        for (auto r : {FillRule::Front, FillRule::Queue, FillRule::Through, FillRule::PostOnly})
             for (std::uint64_t l : {std::uint64_t(0), kMs, 20 * kMs}) c.push_back(cfg(r, l, T0 + 30 * kSec));
         auto e = run(w, c);
         CHECK(e.fills.size() > 50);
@@ -220,6 +274,10 @@ int main() {
     test_latency_race();
     test_no_reaction_inside_a_batch();
     test_hidden_and_post_only();
+    test_ties_go_to_the_market();
+    test_cancel_behind_keeps_our_place();
+    test_rejected_order_never_fills();
+    test_markout_time();
     test_accounting_random();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;

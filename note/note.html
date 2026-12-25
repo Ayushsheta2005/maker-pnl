@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Who pays the market maker?</title>
+<style>
+@page{size:A4;margin:14mm 15mm}
+body{font:9.6pt/1.38 "Helvetica Neue",Arial,sans-serif;color:#191919;margin:0}
+h1{font-size:17pt;margin:0 0 1mm}h2{font-size:11pt;margin:3.6mm 0 1mm}
+p{margin:0 0 1.8mm}.sub{color:#666;margin-bottom:3mm}
+.abs{border-left:3px solid #257de0;padding:0 0 0 3.5mm;margin:0 0 3mm}
+table{border-collapse:collapse;width:100%;font-size:8.7pt;margin:1mm 0 2mm;font-variant-numeric:tabular-nums}
+th{text-align:left;border-bottom:1px solid #999;font-weight:600}td,th{padding:.75mm 1.5mm .75mm 0;vertical-align:top}td{border-bottom:1px solid #e7e7e7}
+img{width:100%;margin:1mm 0}.cap{color:#666;font-size:8.3pt;margin-top:-1mm}ul{margin:0 0 1.5mm;padding-left:4.5mm}li{margin-bottom:.6mm}
+.f{font-style:italic}
+</style>
+<h1>Who pays the market maker?</h1>
+<p class="sub">Maker profit split on NASDAQ order data, 30 January 2019. Ayush Sheta, December 2026. All numbers measured on one day.</p>
+<div class="abs"><p><b>Summary.</b> In 28 NASDAQ names with quoted spreads up to 5 cents, displayed resting orders earned 0.52 to 0.60 cents a share from the spread and lost 0.79 to 0.95 cents within one second. Most of the loss comes in the first 10 milliseconds and from incoming orders that clear the best price. A $0.0020 rebate leaves them slightly below zero. A score built from information available 100 microseconds before the fill ranks bad fills out of sample (AUC 0.62), but quoting on it does not beat a placebo by a provable amount.</p></div>
+<h2>Data and method</h2>
+<p>NASDAQ TotalView-ITCH 5.0, every order message to 16:00 (365 million). 42 NASDAQ-listed names were chosen from 09:30&ndash;10:00 alone: the 14 most traded in each of three spread groups (up to 1.2c, 1.2 to 5c, above 5c). Results use 10:00&ndash;15:55. Books are rebuilt order by order, so queue position is known, not guessed.</p>
+<p>For a fill with side <i>s</i>, size <i>q</i>, price <i>p</i>, mid before the incoming order <i>m</i><sub>0</sub>, mid one second later <i>m</i><sub>h</sub>, final mid <i>m</i><sub>T</sub> and rebate <i>r</i>:</p>
+<p class="f">P&amp;L = sq(m<sub>0</sub> &minus; p) [spread] + sq(m<sub>h</sub> &minus; m<sub>0</sub>) [adverse selection] + sq(m<sub>T</sub> &minus; m<sub>h</sub>) [inventory] + rq [rebate]</p>
+<p>The split is exact in integer money. Per-share values are computed per name, then averaged with equal weight. Intervals (95%) resample names and 5-minute blocks independently. Eleven hypotheses were fixed before the first real run and are corrected with Holm's method.</p>
+<h2>1. Real resting orders lose the spread within milliseconds</h2>
+<table><tr><th>Group (14 names each)</th><th>Spread earned</th><th>Adverse selection</th><th>Left before rebate</th><th>Names that lose</th><th>p (Holm)</th></tr>
+<tr><td>Up to 1.2c</td><td>+0.52</td><td>&minus;0.79</td><td>&minus;0.27 [&minus;0.34, &minus;0.18]</td><td>13 of 14</td><td>0.0002</td></tr>
+<tr><td>1.2 to 5c</td><td>+0.60</td><td>&minus;0.95</td><td>&minus;0.34 [&minus;0.42, &minus;0.28]</td><td>14 of 14</td><td>0.000003</td></tr>
+<tr><td>Above 5c</td><td>+4.43</td><td>&minus;4.39</td><td>+0.04 [&minus;0.32, +0.47]</td><td>9 of 14</td><td>1</td></tr></table>
+<p class="cap">Cents per share, one second after the trade, displayed orders only.</p>
+<img src="../results/full/markout.png">
+<p>The result holds at 100 ms and 10 s, before and after 13:00, without the hour after the Fed decision, without the four funds, and with the micro-price in place of the mid. It halves in the first group when every incoming order counts the same, because large orders do most of the damage. In wide names the sign changes with the horizon (+0.53 at 100 ms, &minus;0.69 at 10 s), so no claim is made.</p>
+<h2>2. The cost comes from orders that clear the price</h2>
+<p>In the first group, orders at least as large as the best-price queue are 54% of volume. After a $0.0020 rebate, resting orders lost $84K to them, lost $7K to orders following another within 100 ms, and made $20K from lone orders that left the queue standing. Orders with little queue behind them did worse in every group, but the pooled test does not survive correction (&minus;0.25c, p 0.43). Incoming orders above 500 shares were worse than those of 100 or fewer by 0.72c (p 0.07). Book imbalance at the moment of the fill showed no effect.</p>
+<img src="../results/full/who.png">
+<h2>3. A simple maker breaks even at best</h2>
+<p>The simulated maker joins both best prices with 100 shares, holds at most about 500, and reacts after 100 microseconds. With its true queue position and the rebate it makes +0.01c a share [&minus;0.10, +0.12] in the first group and &minus;0.11c [&minus;0.20, &minus;0.01] in the second. In dollars over all names: +$117K spread, &minus;$154K adverse selection, &minus;$22K inventory, +$28K rebate, <b>&minus;$31K</b> in total.</p>
+<p>Fill assumptions matter as much as speed. In the first group four rules, from &ldquo;always first in the queue&rdquo; to &ldquo;filled only when the level is used up&rdquo;, give +0.12c to &minus;0.10c. Slowing from zero to 10 ms costs 0.06c. One assumption alone, that an opposite order arriving at our price trades with us, creates 35% of the shares filled in the base case. Without it the first group makes +0.04c [&minus;0.09, +0.17] and the total is &minus;$21K.</p>
+<h2>4. Bad fills can be ranked, but not yet sold</h2>
+<p>A ridge regression on 11 features (imbalance, order flow, recent move, volatility, spread, queue position), fitted on 10:00&ndash;13:00 and tested after, ranks fills by one-second profit: AUC 0.616 [0.575, 0.659], p 0.00003. The best fifth of fills earned +0.43c after rebate [+0.05, +1.05] and the worst fifth &minus;0.45c [&minus;0.87, &minus;0.21]. The strongest inputs are the current spread and one-second order-flow imbalance.</p>
+<p>Inside the simulator, pulling a quote when the score is negative gains $489 per name over always quoting [41, 1,110], p 0.50 after correction. It also trades 82% less, which helps any losing strategy. Against the same signal applied 30 seconds late, the gain is $262 [&minus;104, 796]. The ranking is real; the profit is unproven.</p>
+<h2>Checks</h2>
+<ul><li>A separate Python order book matched on all 989,213 executions compared, in all 42 names.</li>
+<li>hftbacktest's queue model, given the same orders in 8 names: all 24,239 of its fills are also ours, 99.6% at the same nanosecond. Our 1,538 extra fills are hidden trades and trades through our price, which it does not model.</li>
+<li>Replacing the future after a chosen message changed no earlier number. Two planted look-ahead bugs were caught.</li>
+<li>A synthetic market with known price impact returned the planted values.</li></ul>
+<h2>Limits</h2>
+<p>One day, with a Fed decision and earnings season: the intervals do not cover differences between days. One exchange, so the mid is not the national one. Resting orders include investors as well as market makers. The simulated maker has no market impact and does not skew its quotes. The $0.0020 rebate is assumed; a 2018 Nasdaq filing (SR-NASDAQ-2018-001) lists a $0.0029 tier, at which the first group is about +0.02c and the second about &minus;0.05c after one second. <b>Next step:</b> run the frozen code on at least 20 other days.</p>
+</html>

@@ -25,7 +25,9 @@ using tickwire::itch::be32;
 using tickwire::itch::be48;
 using tickwire::itch::be64;
 
-enum class FillRule { Front, Queue, Through };
+// PostOnly is Queue, except that an opposite order arriving at our price is
+// assumed to be post-only and does not trade with us.
+enum class FillRule { Front, Queue, Through, PostOnly };
 enum class Plant { None, SameEvent, FutureMid };  // deliberate look-ahead bugs, used by tests only
 
 // Linear score of a maker fill, per side. Directional features are multiplied
@@ -397,7 +399,7 @@ private:
             const Reason why = hidden ? kHiddenFill : worse ? kThroughFill : kQueueFill;
             bool hit = worse;
             if (same && s.cfg.rule == FillRule::Front) hit = true;
-            if (same && s.cfg.rule == FillRule::Queue) {
+            if (same && (s.cfg.rule == FillRule::Queue || s.cfg.rule == FillRule::PostOnly)) {
                 if (hidden) hit = q.ahead == 0;  // displayed shares trade before hidden ones
                 else if (seq >= q.seq) hit = true;
                 else q.ahead -= std::min<std::uint64_t>(q.ahead, shares);
@@ -420,7 +422,7 @@ private:
         const int o = 1 - k;
         for (auto& s : inst) {
             Quote& q = s.quote[o];
-            if (!q.live || s.cfg.rule == FillRule::Front) continue;
+            if (!q.live || s.cfg.rule == FillRule::Front || s.cfg.rule == FillRule::PostOnly) continue;
             if (o == 0 ? price <= q.price : price >= q.price) fill(s, o, shares, kLockFill, bbo(), kNoParent, shares);
         }
     }
