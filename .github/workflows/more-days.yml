@@ -1,0 +1,94 @@
+# Downloads each NASDAQ sample day on a free GitHub machine, runs the study on
+# it, and keeps only the results. The rule for reading them is in PLAN.md.
+name: more days
+on:
+  workflow_dispatch:
+  push:
+    branches: [more-days]
+    paths: [.github/workflows/more-days.yml]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+      - run: .venv/bin/python run.py quick --jobs 4
+      - run: ctest --test-dir build --output-on-failure
+      - run: .venv/bin/python -m pytest -q tests
+      - run: python3 tests/mutants.py
+
+  day:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 3        # go easy on NASDAQ's server
+      matrix:
+        include:
+          - {day: 2019-01-30, file: 01302019.NASDAQ_ITCH50.gz, bytes: 4764426091}
+          - {day: 2019-03-27, file: 03272019.NASDAQ_ITCH50.gz, bytes: 5510131732}
+          - {day: 2019-07-30, file: 07302019.NASDAQ_ITCH50.gz, bytes: 3662140094}
+          - {day: 2019-08-30, file: 08302019.NASDAQ_ITCH50.gz, bytes: 4075649457}
+          - {day: 2019-10-18, file: S101819-v50.txt.gz, bytes: 3951201663}
+          - {day: 2019-10-30, file: 10302019.NASDAQ_ITCH50.gz, bytes: 3872931242}
+          - {day: 2019-12-30, file: 12302019.NASDAQ_ITCH50.gz, bytes: 3524013057}
+          - {day: 2020-01-30, file: 01302020.NASDAQ_ITCH50.gz, bytes: 5597158940}
+          - {day: 2021-07-13, file: S071321-v50.txt.gz, bytes: 5996745270}
+          - {day: 2021-08-13, file: S081321-v50.txt.gz, bytes: 4889328604}
+    env:
+      DAY: ${{ matrix.day }}
+      FILE: ${{ matrix.file }}
+      BYTES: ${{ matrix.bytes }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+      - name: Make room and install the downloader
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get install -yqq aria2 > /dev/null
+          df -h /
+      - name: Download the day and check it is whole
+        run: |
+          mkdir -p raw
+          aria2c -q -x8 -s8 -k32M --file-allocation=none --max-tries=10 --retry-wait=15 -d raw -o "$FILE" "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/$FILE"
+          test "$(stat -c %s "raw/$FILE")" = "$BYTES"
+          gzip -t "raw/$FILE"
+      - name: Run the study
+        run: .venv/bin/python run.py full "raw/$FILE" --day "$DAY" --jobs 4
+      - name: Compare every book with the simple Python one
+        run: |
+          .venv/bin/python run.py checks --day "$DAY" --jobs 4
+          if [ "$DAY" = 2019-01-30 ]; then mkdir -p results/days/$DAY && cp results/full/* results/days/$DAY/; fi
+          sha256sum "raw/$FILE" | sed 's# .*/#  #' > "results/days/$DAY/source.txt"
+      - name: The first day must give the published numbers
+        if: matrix.day == '2019-01-30'
+        run: |
+          git show HEAD:results/full/numbers.json > published.json
+          .venv/bin/python tests/same_numbers.py published.json results/full/numbers.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "day-${{ matrix.day }}", path: "results/days/${{ matrix.day }}"}
+
+  summary:
+    needs: day
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with: {path: downloaded}
+      - run: |
+          for d in downloaded/day-*; do
+            day=${d#downloaded/day-}
+            [ "$day" = 2019-01-30 ] || { mkdir -p "results/days/$day" && cp "$d"/* "results/days/$day/"; }
+          done
+          .venv/bin/python run.py days --jobs 4
+          cat results/days/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: summary, path: results/days}

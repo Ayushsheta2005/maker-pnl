@@ -4,12 +4,16 @@
 //      using 09:30-10:00 only (rule in PLAN.md);
 //   2. read the day once and copy the chosen symbols' messages.
 //
+// FILE may be the .gz as NASDAQ publishes it; it is unpacked while streaming.
+//
 // usage: extract FILE OUTDIR [--per-group 14] [--symbols A,B,...] [--min-coverage 0.95]
 
 #include "itch/Itch.hpp"
 #include "l3/L3Book.hpp"
 
 #include <algorithm>
+#include <zlib.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -25,13 +29,14 @@ using namespace tickwire;
 constexpr std::uint64_t kSec = 1'000'000'000ull;
 constexpr std::uint64_t kSelFrom = (9 * 3600 + 30 * 60) * kSec, kSelTo = 10 * 3600 * kSec, kEnd = 16 * 3600 * kSec;
 
-// Frame-by-frame reader over fread with an 8 MB buffer.
+// Frame-by-frame reader with an 8 MB buffer. gzread also reads plain files.
 class Stream {
 public:
-    explicit Stream(const std::string& path) : f_(std::fopen(path.c_str(), "rb")), buf_(8u << 20) {
+    explicit Stream(const std::string& path) : f_(gzopen(path.c_str(), "rb")), buf_(8u << 20) {
         if (!f_) { std::perror(path.c_str()); std::exit(1); }
+        gzbuffer(f_, 1u << 20);
     }
-    ~Stream() { std::fclose(f_); }
+    ~Stream() { gzclose(f_); }
     // Returns the frame (2-byte length included) or nullptr at the end.
     const std::uint8_t* next(std::size_t& len) {
         while (true) {
@@ -52,10 +57,17 @@ private:
         std::memmove(buf_.data(), &buf_[pos_], end_ - pos_);
         end_ -= pos_;
         pos_ = 0;
-        end_ += std::fread(&buf_[end_], 1, buf_.size() - end_, f_);
+        while (end_ < buf_.size()) {
+            const int n = gzread(f_, &buf_[end_], static_cast<unsigned>(buf_.size() - end_));
+            int err = Z_OK;
+            const char* why = gzerror(f_, &err);
+            if (n < 0 || err != Z_OK) { std::fprintf(stderr, "damaged or cut-off input: %s\n", why); std::exit(1); }
+            if (n == 0) break;
+            end_ += static_cast<std::size_t>(n);
+        }
         return end_ >= need;
     }
-    std::FILE* f_;
+    gzFile f_;
     std::vector<std::uint8_t> buf_;
     std::size_t pos_ = 0, end_ = 0;
 };

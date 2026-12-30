@@ -2,12 +2,15 @@
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 import numpy as np
 
+# Helvetica Neue on a Mac, Liberation Sans (same widths) on Linux.
+FONT = next((f for f in ("Helvetica Neue", "Liberation Sans") if f in font_manager.get_font_names()), "DejaVu Sans")
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 COLOR = {"tick": "#257de0", "medium": "#f47230", "wide": "#00b894"}
 NAME = {"tick": "Spread up to 1.2c", "medium": "1.2 to 5c", "wide": "Above 5c"}
-plt.rcParams.update({"font.family": "Helvetica Neue", "font.size": 10, "axes.edgecolor": AXIS, "axes.labelcolor": INK2,
+plt.rcParams.update({"font.family": FONT, "font.size": 10, "axes.edgecolor": AXIS, "axes.labelcolor": INK2,
                      "xtick.color": INK2, "ytick.color": INK2, "text.color": INK, "axes.spines.top": False, "axes.spines.right": False,
                      "axes.spines.left": False, "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.8,
                      "axes.axisbelow": True, "ytick.major.size": 0, "xtick.major.size": 0, "legend.frameon": False, "savefig.dpi": 170,
@@ -157,10 +160,30 @@ def policy(R, path):
     finish(fig, "Seeing bad fills coming, and acting on it", "Score fitted 10:00-13:00, used 13:00-15:55 inside the simulator with 100 us latency. Bars: 95% intervals.", path)
 
 
-def build(R, results):
+def build(R, results, fed_day=True):
     markouts(R, results / "markout.png")
     split(R, results / "split.png", "queue_100000")
     who(R, results / "who.png")
     latency(R, results / "latency.png")
-    fed(R, results / "fed.png")
+    if fed_day:
+        fed(R, results / "fed.png")
     policy(R, results / "policy.png")
+
+
+def days(facts, pooled, groups, path):
+    """One panel per group: each day's estimate, the first day hollow, the mean of the new days as a band."""
+    names = list(facts)
+    fig, axes = plt.subplots(1, len(groups), figsize=(11, 4.6))
+    x = np.arange(len(names))
+    for ax, g in zip(np.atleast_1d(axes), groups):
+        zero(ax)
+        m = pooled[g]["markout"]
+        ax.axhspan(m["lo"], m["hi"], color=COLOR[g], alpha=0.12, lw=0)
+        ax.axhline(m["est"], color=COLOR[g], lw=1.5, ls=(0, (6, 4)))
+        points(ax, x, [f[g]["markout"] for f in facts.values()], COLOR[g])
+        ax.plot(x[:1], [facts[names[0]][g]["markout"]["est"]], "o", ms=8, color="white", mec=COLOR[g], mew=2)
+        ax.set_xticks(x, names, rotation=55, ha="right", fontsize=8.5)
+        ax.set_title(f"{NAME[g]}: mean {m['est']:+.2f}c")
+    np.atleast_1d(axes)[0].set_ylabel("cents per share, before rebate")
+    finish(fig, "What a resting order has left after one second, day by day",
+           "Dots: each day, with 95% intervals. Hollow: the first day, not counted. Dashed line and band: mean of the new days and its 95% interval. Scales differ.", path)

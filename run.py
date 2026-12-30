@@ -4,23 +4,32 @@
     .venv/bin/python run.py quick              synthetic market, about a minute
     .venv/bin/python run.py full RAW_ITCH      the real day, every table and chart
     .venv/bin/python run.py checks             after `full`: naive Python book on every tape, hftbacktest on 8
+    .venv/bin/python run.py days               the summary over every day in results/
 
-Options: --skip-extract (tapes already exist), --jobs N
+RAW_ITCH may be the .gz file. Options: --day YYYY-MM-DD (another day, saved in results/days/),
+--skip-extract (tapes already exist), --jobs N
 """
 import argparse, csv, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 LATENCIES = [0, 1_000, 10_000, 100_000, 1_000_000, 10_000_000]
 RULES = ["front", "queue", "through", "postonly"]
 BASE = "queue_100000"
+FIRST_DAY = "2019-01-30"
 OPEN, SPLIT, CLOSE = 36000, 46800, 57300   # 10:00, 13:00, 15:55
 HEAD = "name,rule,latency_ns,from_s,to_s,max_position,size,model,signal_delay_ns,log\n"
 
 
 def sh(*a):
     subprocess.run([str(x) for x in a], check=True)
+
+
+def compile_engine(jobs):
+    sh("cmake", "-S", ROOT, "-B", ROOT / "build", "-DCMAKE_BUILD_TYPE=Release", "--log-level=ERROR")
+    sh("cmake", "--build", ROOT / "build", "-j", jobs, "--", "-s")
 
 
 def write_instances(out):
@@ -45,23 +54,26 @@ def engine(out, run, instances, jobs, *extra):
                                    out / instances, "--symbol", s, *extra), syms))
 
 
-def book_check(sym):
+def book_check(job):
     from analysis import naive
     from analysis.data import execs
-    seen, bad = naive.compare(ROOT / f"out/full/tapes/{sym}.itch", execs(ROOT / "out/full", sym))
+    out, sym = job
+    seen, bad = naive.compare(out / "tapes" / f"{sym}.itch", execs(out, sym))
     return {"symbol": sym, "executions": seen, "mismatches": len(bad)}
 
 
-def checks(jobs):
+def checks(jobs, out, res, day):
     import json
     from concurrent.futures import ProcessPoolExecutor
-    out, res = ROOT / "out/full", ROOT / "results/full"
     syms = [r["symbol"] for r in csv.DictReader(open(out / "symbols.csv"))]
     with ProcessPoolExecutor(jobs) as pool:
-        rows = list(pool.map(book_check, syms))
+        rows = list(pool.map(book_check, [(out, s) for s in syms]))
     json.dump(rows, open(res / "book_check.json", "w"), indent=1)
     print(f"naive book: {sum(r['executions'] for r in rows):,} executions, {sum(r['mismatches'] for r in rows)} mismatches, {len(rows)} symbols")
-    sh(sys.executable, "-m", "analysis.crosscheck", out, *CROSSCHECK)
+    if any(r["mismatches"] for r in rows):
+        sys.exit("the two books differ")
+    if day == FIRST_DAY:
+        sh(sys.executable, "-m", "analysis.crosscheck", out, *CROSSCHECK)
 
 
 CROSSCHECK = ["INTC", "CSCO", "CMCSA", "EBAY", "QCOM", "AMGN", "TXN", "AVGO"]
@@ -69,15 +81,20 @@ CROSSCHECK = ["INTC", "CSCO", "CMCSA", "EBAY", "QCOM", "AMGN", "TXN", "AVGO"]
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["quick", "full", "checks"])
+    ap.add_argument("mode", choices=["quick", "full", "checks", "days"])
     ap.add_argument("raw", nargs="?")
+    ap.add_argument("--day", type=lambda s: date.fromisoformat(s).isoformat(), default=FIRST_DAY)
     ap.add_argument("--skip-extract", action="store_true")
     ap.add_argument("--jobs", type=int, default=5)
     a = ap.parse_args()
+    if a.mode == "days":
+        compile_engine(a.jobs)
+        from analysis import days
+        return days.build(ROOT / "results")
+    where = ("synth", "synthetic") if a.mode == "quick" else ("full", "full") if a.day == FIRST_DAY else (a.day, f"days/{a.day}")
+    out, results = ROOT / "out" / where[0], ROOT / "results" / where[1]
     if a.mode == "checks":
-        return checks(a.jobs)
-    out = ROOT / "out" / ("full" if a.mode == "full" else "synth")
-    results = ROOT / "results" / ("full" if a.mode == "full" else "synthetic")
+        return checks(a.jobs, out, results, a.day)
     out.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
     t = time.time()
@@ -86,8 +103,7 @@ def main():
         print(f"[{time.time() - t:6.1f} s] {name}", flush=True)
 
     step("build")
-    sh("cmake", "-S", ROOT, "-B", ROOT / "build", "-DCMAKE_BUILD_TYPE=Release", "--log-level=ERROR")
-    sh("cmake", "--build", ROOT / "build", "-j", a.jobs, "--", "-s")
+    compile_engine(a.jobs)
     if a.mode == "quick":
         step("generate the synthetic day")
         sh(ROOT / "build/itch_gen", out / "day.itch")
@@ -108,7 +124,7 @@ def main():
     step("rerun the afternoon with the score inside the simulator")
     engine(out, "policy", "policy.csv", a.jobs, "--no-execs", "--weights", out / "weights.csv")
     step("tables and charts")
-    report.build(out, results, synthetic=a.mode == "quick")
+    report.build(out, results, a.day, synthetic=a.mode == "quick")
     step(f"done: {results}")
 
 

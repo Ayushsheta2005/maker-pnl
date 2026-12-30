@@ -88,14 +88,18 @@ CUT_NAMES = {
 }
 
 
-def build(out, results, synthetic=False):
+FED_DAYS = {"2019-01-30", "2019-10-30"}     # 14:00 announcements
+FUNDS = {"QQQ", "TQQQ", "SQQQ", "TVIX"}      # the funds among the 42 names of 2019-01-30
+
+
+def build(out, results, date="2019-01-30", synthetic=False):
     out, results = Path(out), Path(results)
     info = symbols(out)
     syms = [r["symbol"] for r in info]
     groups = {g: [r["symbol"] for r in info if r["group"] == g] for g in GROUPS}
     groups = {g: v for g, v in groups.items() if v}
     scopes = list(groups) + ["all"]
-    R = {"data": "synthetic" if synthetic else "NASDAQ ITCH 2019-01-30", "symbols": info}
+    R = {"data": "synthetic" if synthetic else f"NASDAQ ITCH {date}", "symbols": info}
     A, day, fed = Cells(syms), {}, Cells(syms, 24)
     dollars = defaultdict(lambda: np.zeros(4))   # group, taker type -> shares, spread $, adverse $, rebate $
     hidden = defaultdict(lambda: np.zeros(3))
@@ -228,16 +232,14 @@ def build(out, results, synthetic=False):
             "adverse": diff(A, ("mo", H1S), "spread", g),
             "spread_bp": ratio(*A.get("spread_bp", g, groups))["est"], "markout_bp": ratio(*A.get("mo_bp", g, groups)),
             "hidden": cents(A, "hidden_net", g)}
-    is_etf = {"QQQ", "TQQQ", "SQQQ", "TVIX"}
     rows = {g: [A.i[s] for s in (groups[g] if g != "all" else syms)] for g in scopes}
     per_sym = A.c["mo", H1S][0].sum(1) / np.maximum(A.c["mo", H1S][1].sum(1), 1) * CENT
     R["robust"] = {k: {g: cents(A, ("rob", k), g) for g in scopes} for k in
                    ("until 13:00", "after 13:00", "without 14:00-15:00", "incoming orders weighted equally")}
-    R["robust"]["without the 4 funds"] = {}
-    for g in scopes:
-        keep = [i for i in rows[g] if syms[i] not in is_etf]
+    for g in scopes if synthetic or date == "2019-01-30" else []:
+        keep = [i for i in rows[g] if syms[i] not in FUNDS]
         z = ratio(A.c["mo", H1S][0][keep], A.c["mo", H1S][1][keep])
-        R["robust"]["without the 4 funds"][g] = {k: v * CENT if k != "p" else v for k, v in z.items()}
+        R["robust"].setdefault("without the 4 funds", {})[g] = {k: v * CENT if k != "p" else v for k, v in z.items()}
     R["losing_symbols"] = {g: [int((per_sym[rows[g]] < 0).sum()), int((per_sym[rows[g]] + REBATE * CENT < 0).sum()), len(rows[g])] for g in scopes}
     R["curve"] = {g: [cents(A, ("mo", h), g) for h in range(len(HORIZONS))] for g in scopes}
     R["curve_micro"] = {g: [cents(A, ("micro", h), g) for h in range(len(HORIZONS))] for g in scopes}
@@ -363,7 +365,7 @@ def build(out, results, synthetic=False):
 
     json.dump(R, open(results / "numbers.json", "w"), indent=1, default=float)
     write_tables(R, results / "tables.md", groups)
-    charts.build(R, results)
+    charts.build(R, results, fed_day=synthetic or date in FED_DAYS)
     print(f"  accounting exact in {checks['exact']} of {checks['instances']} runs")
     assert checks["exact"] == checks["instances"]
 

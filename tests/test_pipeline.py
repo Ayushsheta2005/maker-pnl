@@ -119,3 +119,44 @@ def test_holm():
 
 def test_python_score_matches_engine_feature_order():
     assert FEATURES == ["imb1", "imb5", "micro", "flow100ms", "flow1s", "ofi100ms", "ofi1s", "ret1s", "vol10s", "spread"]
+
+
+# ------------------------------------------------------- compressed input, days
+
+def test_compressed_file_gives_the_same_tapes(synth, tmp_path):
+    import gzip, shutil, subprocess
+    from conftest import ROOT
+    with open(synth / "day.itch", "rb") as f, gzip.open(tmp_path / "day.gz", "wb", compresslevel=1) as g:
+        shutil.copyfileobj(f, g)
+    subprocess.run([ROOT / "build/extract", tmp_path / "day.gz", tmp_path, "--per-group", "2"], check=True)
+    names = sorted(p.name for p in (synth / "tapes").iterdir())
+    assert names == sorted(p.name for p in (tmp_path / "tapes").iterdir()) and len(names) == 6
+    assert all((synth / "tapes" / n).read_bytes() == (tmp_path / "tapes" / n).read_bytes() for n in names)
+    assert (synth / "symbols.csv").read_text() == (tmp_path / "symbols.csv").read_text()
+    # a download that stopped early must be an error, not a short day
+    whole = (tmp_path / "day.gz").read_bytes()
+    (tmp_path / "cut.gz").write_bytes(whole[:len(whole) * 9 // 10])
+    assert subprocess.run([ROOT / "build/extract", tmp_path / "cut.gz", tmp_path / "cut", "--per-group", "2"], capture_output=True).returncode == 1
+
+
+def test_day_level_verdicts():
+    from scipy import stats
+    from analysis.days import over_days, verdicts
+    x = [-0.3, -0.2, -0.4, -0.25, -0.35]
+    r = over_days(x)
+    assert np.isclose(r["p"], stats.ttest_1samp(x, 0).pvalue)
+    assert np.allclose([r["lo"], r["hi"]], stats.t.interval(0.95, 4, np.mean(x), stats.sem(x)))
+    v = {k["id"]: k for k in verdicts({"same": -0.3, "flipped": 0.3, "noise": 0.1}, {"same": x, "flipped": x, "noise": [1, -1, 0.5, -0.6, 0.2]})}
+    assert [v[k]["holds"] for k in ("same", "flipped", "noise")] == [True, False, False]
+    assert v["same"]["same_sign"] == 5 and v["flipped"]["same_sign"] == 0
+    # with no real effect, "holds" must be rare: 11 hypotheses, 9 days, 5% for the whole family
+    rng = np.random.default_rng(0)
+    wrong = sum(any(r["holds"] for r in verdicts(dict.fromkeys(range(11), 1.0), dict(enumerate(rng.normal(size=(11, 9)))))) for _ in range(400))
+    assert wrong / 400 < 0.05
+
+
+def test_same_numbers_tool():
+    from same_numbers import differences
+    a = {"x": [1.0, 2.0], "s": "t"}
+    assert not differences(a, {"x": [1.0, 2.0 + 1e-9], "s": "t"})
+    assert differences(a, {"x": [1.0, 2.1], "s": "t"}) and differences(a, {"x": [1.0], "s": "t"}) and differences(a, {"x": [1.0, 2.0], "s": "u"})

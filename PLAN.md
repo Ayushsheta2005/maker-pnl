@@ -120,6 +120,17 @@ Exact cuts, fixed before the first run on real data:
 4. The same orders sent to hftbacktest's order-by-order queue model get the same fills, or the differences are explained.
 5. Synthetic market with no informed traders shows adverse selection near zero; adding informed traders makes it appear.
 
+## More days (written before any of them was read)
+
+Added on 31 December 2026, after the first day was published. The first day is where the finding came from, so it cannot also confirm it.
+
+- **Days:** every full trading day from 2019 to 2021 on NASDAQ's sample page: 2019-03-27, 07-30, 08-30, 10-18, 10-30, 12-30, 2020-01-30, 2021-07-13, 08-13. That is all nine, none left out. Not used: 2025-11-28 (the market closes at 13:00) and the 2026 files (13 to 18 GB each, too big for the free machine).
+- **Nothing is re-tuned.** Same symbol rule (so each day picks its own 42 names), cuts, horizons, fill rules, rebate and 11 hypotheses. The score is refitted each morning and tested the same afternoon, as on the first day.
+- **One number per day.** A hypothesis is judged on its nine daily estimates: their mean, a 95% t-interval with 8 degrees of freedom, and Holm over the 11. Stocks move together within a day, so days are the honest sample size. The first day is shown but not counted.
+- **"Holds"** means the mean has the first day's sign and its Holm p is below 0.05. **"Does not hold"** means the interval includes zero or the sign flips. The number of days with the same sign is printed either way.
+- **What I expect:** H1, H2 and H9 hold. The other eight were not proven on the first day, and I expect most to stay that way. The rebate stays at $0.0020 although fees changed over these years.
+- **Checks:** the simple Python book is compared on every day. The first day is also rerun on the online machine and must give the published numbers.
+
 ## Changes after results were seen
 
 Before any real result (found on synthetic data):
