@@ -1,0 +1,212 @@
+[
+ {
+  "symbol": "AMD",
+  "executions": 43552,
+  "mismatches": 0
+ },
+ {
+  "symbol": "QQQ",
+  "executions": 53372,
+  "mismatches": 0
+ },
+ {
+  "symbol": "TQQQ",
+  "executions": 37678,
+  "mismatches": 0
+ },
+ {
+  "symbol": "INTC",
+  "executions": 24949,
+  "mismatches": 0
+ },
+ {
+  "symbol": "JD",
+  "executions": 25198,
+  "mismatches": 0
+ },
+ {
+  "symbol": "CSCO",
+  "executions": 23910,
+  "mismatches": 0
+ },
+ {
+  "symbol": "CMCSA",
+  "executions": 18071,
+  "mismatches": 0
+ },
+ {
+  "symbol": "MRVL",
+  "executions": 7706,
+  "mismatches": 0
+ },
+ {
+  "symbol": "FITB",
+  "executions": 10936,
+  "mismatches": 0
+ },
+ {
+  "symbol": "JBLU",
+  "executions": 6678,
+  "mismatches": 0
+ },
+ {
+  "symbol": "EBAY",
+  "executions": 10307,
+  "mismatches": 0
+ },
+ {
+  "symbol": "HBAN",
+  "executions": 5390,
+  "mismatches": 0
+ },
+ {
+  "symbol": "CY",
+  "executions": 4209,
+  "mismatches": 0
+ },
+ {
+  "symbol": "TLT",
+  "executions": 13819,
+  "mismatches": 0
+ },
+ {
+  "symbol": "MU",
+  "executions": 35050,
+  "mismatches": 0
+ },
+ {
+  "symbol": "AAPL",
+  "executions": 52313,
+  "mismatches": 0
+ },
+ {
+  "symbol": "ON",
+  "executions": 16046,
+  "mismatches": 0
+ },
+ {
+  "symbol": "MSFT",
+  "executions": 48740,
+  "mismatches": 0
+ },
+ {
+  "symbol": "IQ",
+  "executions": 20833,
+  "mismatches": 0
+ },
+ {
+  "symbol": "CRON",
+  "executions": 17603,
+  "mismatches": 0
+ },
+ {
+  "symbol": "QCOM",
+  "executions": 21008,
+  "mismatches": 0
+ },
+ {
+  "symbol": "TVIX",
+  "executions": 29442,
+  "mismatches": 0
+ },
+ {
+  "symbol": "WDC",
+  "executions": 24736,
+  "mismatches": 0
+ },
+ {
+  "symbol": "AMAT",
+  "executions": 14139,
+  "mismatches": 0
+ },
+ {
+  "symbol": "BBBY",
+  "executions": 15130,
+  "mismatches": 0
+ },
+ {
+  "symbol": "SBUX",
+  "executions": 13452,
+  "mismatches": 0
+ },
+ {
+  "symbol": "ATVI",
+  "executions": 17547,
+  "mismatches": 0
+ },
+ {
+  "symbol": "AAL",
+  "executions": 10993,
+  "mismatches": 0
+ },
+ {
+  "symbol": "NVDA",
+  "executions": 22689,
+  "mismatches": 0
+ },
+ {
+  "symbol": "FB",
+  "executions": 24959,
+  "mismatches": 0
+ },
+ {
+  "symbol": "TSLA",
+  "executions": 23483,
+  "mismatches": 0
+ },
+ {
+  "symbol": "AMZN",
+  "executions": 22063,
+  "mismatches": 0
+ },
+ {
+  "symbol": "BIIB",
+  "executions": 14032,
+  "mismatches": 0
+ },
+ {
+  "symbol": "NFLX",
+  "executions": 18536,
+  "mismatches": 0
+ },
+ {
+  "symbol": "ROKU",
+  "executions": 11644,
+  "mismatches": 0
+ },
+ {
+  "symbol": "NXPI",
+  "executions": 11006,
+  "mismatches": 0
+ },
+ {
+  "symbol": "TXN",
+  "executions": 14446,
+  "mismatches": 0
+ },
+ {
+  "symbol": "PYPL",
+  "executions": 16831,
+  "mismatches": 0
+ },
+ {
+  "symbol": "SCVL",
+  "executions": 6831,
+  "mismatches": 0
+ },
+ {
+  "symbol": "UAL",
+  "executions": 8414,
+  "mismatches": 0
+ },
+ {
+  "symbol": "AXSM",
+  "executions": 5207,
+  "mismatches": 0
+ },
+ {
+  "symbol": "BHF",
+  "executions": 8296,
+  "mismatches": 0
+ }
+]
