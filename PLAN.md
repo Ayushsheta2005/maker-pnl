@@ -144,3 +144,9 @@ After the first real run (hypotheses, cuts and main numbers unchanged):
 - Added for description only: robustness versions of the main table, basis-point version of the simulated total, how the maker was filled, score weights.
 - Added a fourth fill rule, `postonly`: like `queue`, but an opposite order arriving at our price does not trade with us. 35% of base-case shares came from that one assumption. The hypotheses still use the original three rules.
 - H4 and H6 were stated for all names together in cents, which lets wide-spread names dominate the noise. Left as planned, not re-tested on a better scale.
+
+After the nine new days (31 December 2026; code, cuts and rule unchanged):
+
+- H1, H2, H5, H6, H7, H8, H9 and H10 hold. H4 and H11 do not. H3 flipped sign: wide names lost after one second on all nine days. My forecast (only H1, H2 and H9) was too cautious.
+- Sections 5 to 9 of `results/days/summary.md` were added afterwards to describe the new days the way the first day was described. They test nothing.
+- The README now leads with the ten days. The first day's tables stay in `results/full/`.

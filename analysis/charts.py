@@ -53,7 +53,7 @@ def markouts(R, path):
         ax.set_xticks([0, 1, 3, 5, 7, 8, 9, 10], ["trade", "0", "100 us", "10 ms", "1 s", "10 s", "1 min", "5 min"], rotation=40, ha="right", fontsize=8.5)
         ax.set_title(NAME[g])
     np.atleast_1d(axes)[0].set_ylabel("cents per share, before rebate")
-    finish(fig, "What a resting order keeps after the trade", "Real displayed fills. Start: spread earned. Line: what is left as the price moves. Band: 95% interval. Vertical scales differ.", path)
+    finish(fig, "What a resting order keeps after the trade", R.get("note", "") + "Real displayed fills. Start: spread earned. Line: what is left as the price moves. Band: 95% interval. Vertical scales differ.", path)
 
 
 def split(R, path, base):
@@ -79,7 +79,7 @@ def split(R, path, base):
         ax.set_xticks(range(5), [p[0] for p in parts], fontsize=8.5)
         ax.set_title(NAME[g])
     np.atleast_1d(axes)[0].set_ylabel("cents per share")
-    finish(fig, "Where the simulated maker's money comes from and goes", "Base case: real queue position, 100 us latency, $0.0020 rebate. Blue adds, red takes away. Line on Total: 95% interval.", path)
+    finish(fig, "Where the simulated maker's money comes from and goes", R.get("note", "") + "Base case: real queue position, 100 us latency, $0.0020 rebate. Blue adds, red takes away. Line on Total: 95% interval.", path)
 
 
 def who(R, path):
@@ -98,8 +98,8 @@ def who(R, path):
         ax.set_xticks(range(3), ticks)
         ax.set_title(title)
     axes[0].set_ylabel("markout at 1 s / average spread earned")
-    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.99, 0.985), ncols=3)
-    finish(fig, "Which fills are bad", "Real displayed fills, before rebate. 1 = keeps the whole half spread, 0 = keeps nothing. Bars: 95% intervals.", path)
+    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.99, 0.9 if "note" in R else 0.985), ncols=3)
+    finish(fig, "Which fills are bad", R.get("note", "") + "Real displayed fills, before rebate. 1 = keeps the whole half spread, 0 = keeps nothing. Bars: 95% intervals.", path)
 
 
 def latency(R, path):
@@ -122,7 +122,7 @@ def latency(R, path):
     axes[0].set_ylabel("total P&L, cents per share")
     fig.legend(*axes[0].get_legend_handles_labels(), fontsize=9, loc="upper left", bbox_to_anchor=(0.005, 0.9), ncols=4)
     finish(fig, "The answer depends on the fill assumption as much as on speed",
-           "Simulated maker, rebate included, by delay. Bars: 95% intervals. The harshest rule is not drawn below 100 us, where it has too few fills.", path, top=0.82)
+           R.get("note", "") + "Simulated maker, rebate included, by delay. Bars: 95% intervals. The harshest rule is not drawn below 100 us, where it has too few fills.", path, top=0.82)
 
 
 def fed(R, path):
@@ -156,8 +156,8 @@ def policy(R, path):
         points(ax, np.arange(len(gs)) + (j - 1) * 0.2, [R["policy"]["queue_100000"][g][n]["usd_per_symbol"] for g in gs], c, label=lab)
     ax.set_xticks(range(len(gs)), [NAME.get(g, "All") for g in gs])
     ax.set_title("Afternoon P&L, dollars per symbol")
-    fig.legend(*ax.get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.99, 0.955), ncols=3)
-    finish(fig, "Seeing bad fills coming, and acting on it", "Score fitted 10:00-13:00, used 13:00-15:55 inside the simulator with 100 us latency. Bars: 95% intervals.", path)
+    fig.legend(*ax.get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.99, 0.9 if "note" in R else 0.955), ncols=3)
+    finish(fig, "Seeing bad fills coming, and acting on it", R.get("note", "") + "Score fitted 10:00-13:00, used 13:00-15:55 inside the simulator with 100 us latency. Bars: 95% intervals.", path)
 
 
 def build(R, results, fed_day=True):
